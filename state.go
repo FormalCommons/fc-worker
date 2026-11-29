@@ -134,17 +134,14 @@ func next(it Item, c *Config, f int) (job, why string) {
 	case it.Requested:
 		fix = "a person requested changes"
 	// Removed from the merge queue since the approval and the latest
-	// commit, and not back in it: a fix job, at the first removal. A pull
-	// request used to go back in once before that, unchanged, in case the
-	// cause was outside the code, such as a failed download in CI. It
-	// rarely is: the queue tests the pull request with what the base branch
-	// has gained, and that is what fails, again and for the queue's runs
-	// behind it too. A fix job merges the base branch and repairs what
-	// breaks; if nothing does, its merge commit sends the pull request back
-	// to the queue. A commit that the fix pushes starts the count again,
-	// even a bare merge of the base branch, onto which GitHub moves the
-	// approval; max_rounds bounds these rounds, and idle_rounds parks a
-	// pull request whose fixes push nothing.
+	// commit, and neither back in it nor given auto-merge: a fix job, at
+	// the first removal. The queue tests the pull request together with
+	// what the base branch has gained, and the same commit fails that
+	// again, and fails the queue's runs behind it too. A fix job merges
+	// the base branch and repairs what breaks. If nothing breaks, the
+	// commit that it pushes sends the pull request back to the queue: a
+	// commit starts the count again. max_rounds bounds these rounds, and
+	// idle_rounds parks a pull request whose fixes push nothing.
 	case it.Review == "APPROVED" && it.Removals > 0 && !it.Queued && !it.AutoMerge:
 		fix = "removed from the merge queue since its approval and its latest commit"
 	}
