@@ -75,12 +75,12 @@ func TestNext(t *testing.T) {
 		{"label counts, conflict, parked", ours(Item{Conflict: true, FirstSince: since, Early: true, Labels: []string{"needs-human"}}), ""},
 		{"behind, but it does not merge first", ours(Item{Review: "APPROVED", Behind: 3}), autoMerge},
 		{"no answer on how far behind, but it does not merge first", ours(Item{Review: "APPROVED", Behind: -1}), autoMerge},
-		{"removed from queue once", ours(Item{Review: "APPROVED", Removals: 1}), autoMerge},
+		{"removed from queue once", ours(Item{Review: "APPROVED", Removals: 1}), "fix"},
 		{"removed once, back in the queue", ours(Item{Review: "APPROVED", Removals: 1, Queued: true}), ""},
 		{"removed once, auto-merge on", ours(Item{Review: "APPROVED", Removals: 1, AutoMerge: true}), ""},
 		{"removed from queue twice", ours(Item{Review: "APPROVED", Removals: 2}), "fix"},
 		{"removed twice, back in the queue", ours(Item{Review: "APPROVED", Removals: 2, Queued: true}), ""},
-		{"removed once, approval does not count", ours(Item{Review: "APPROVED", Removals: 1, Decision: "REVIEW_REQUIRED"}), park},
+		{"removed once, approval does not count", ours(Item{Review: "APPROVED", Removals: 1, Decision: "REVIEW_REQUIRED"}), "fix"},
 		{"checks running", ours(Item{Checks: "PENDING"}), ""},
 		{"no checks yet", Item{PR: true, Ours: true}, ""},
 		{"not reviewed", ours(Item{}), "review"},
@@ -141,6 +141,7 @@ func TestNextMergeFirst(t *testing.T) {
 	const waits = "approved; waiting until #7, which merges first, has merged"
 	const lacks = "approved, and the others now wait for it to merge, but the base branch has "
 	const unknown = "approved, and the others now wait for it to merge, but GitHub did not say whether the base branch has commits that it lacks"
+	const removed = "removed from the merge queue since its approval and its latest commit"
 	person := pr(7, Item{Review: "APPROVED", Behind: 83})
 	person.Ours = false
 	for _, tc := range []struct {
@@ -150,21 +151,21 @@ func TestNextMergeFirst(t *testing.T) {
 		why  string // if not "", the reason wanted
 	}{
 		{"it is approved", pr(7, Item{Review: "APPROVED"}), autoMerge, "approved"},
-		{"it left the queue once", pr(7, Item{Review: "APPROVED", Removals: 1}), autoMerge, ""},
+		{"it left the queue once", pr(7, Item{Review: "APPROVED", Removals: 1}), "fix", removed},
 		{"it is behind", pr(7, Item{Review: "APPROVED", Behind: 83}), "fix", lacks + "83 commits that it lacks"},
 		{"it is one commit behind", pr(7, Item{Review: "APPROVED", Behind: 1}), "fix", lacks + "1 commit that it lacks"},
-		{"it is behind and left the queue once", pr(7, Item{Review: "APPROVED", Behind: 83, Removals: 1}), "fix", lacks + "83 commits that it lacks"},
+		{"it is behind and left the queue once", pr(7, Item{Review: "APPROVED", Behind: 83, Removals: 1}), "fix", removed},
 		{"it is behind, in the queue", pr(7, Item{Review: "APPROVED", Behind: 83, Queued: true}), "", "approved, waiting for the merge queue"},
 		{"it is behind, auto-merge on", pr(7, Item{Review: "APPROVED", Behind: 83, AutoMerge: true}), "", "approved, waiting for the merge queue"},
 		{"it is behind, its approval does not count", pr(7, Item{Review: "APPROVED", Behind: 83, Decision: "REVIEW_REQUIRED"}), park, ""},
 		{"it is behind, a person's", person, "", "approved; its author decides when to merge"},
 		{"GitHub did not say whether it is behind", pr(7, Item{Review: "APPROVED", Behind: -1}), "", unknown},
-		{"the same, and it left the queue once", pr(7, Item{Review: "APPROVED", Behind: -1, Removals: 1}), "", unknown},
+		{"the same, and it left the queue once", pr(7, Item{Review: "APPROVED", Behind: -1, Removals: 1}), "fix", removed},
 		{"the same, auto-merge on", pr(7, Item{Review: "APPROVED", Behind: -1, AutoMerge: true}), "", "approved, waiting for the merge queue"},
 		{"GitHub did not say whether another is behind", pr(8, Item{Review: "APPROVED", Behind: -1}), "", waits},
 		{"another is behind", pr(8, Item{Review: "APPROVED", Behind: 83}), "", waits},
 		{"another is approved", pr(8, Item{Review: "APPROVED"}), "", waits},
-		{"another left the queue once", pr(8, Item{Review: "APPROVED", Removals: 1}), "", waits},
+		{"another left the queue once", pr(8, Item{Review: "APPROVED", Removals: 1}), "fix", removed},
 		{"another left the queue twice", pr(8, Item{Review: "APPROVED", Removals: 2}), "fix", ""},
 		{"another is in the queue", pr(8, Item{Review: "APPROVED", Queued: true}), "", "approved, waiting for the merge queue"},
 		{"another has auto-merge on", pr(8, Item{Review: "APPROVED", AutoMerge: true}), "", "approved, waiting for the merge queue"},
