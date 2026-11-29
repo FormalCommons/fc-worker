@@ -44,7 +44,7 @@ type Item struct {
 	Decision     string    // GitHub's sum of the reviews that count: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or "" if none are required
 	AutoMerge    bool
 	Queued       bool
-	Removals     int // times it left the merge queue without merging since the reviewer's verdict and the latest commit, counting at most 2
+	Removals     int // times it left the merge queue without merging since the reviewer's verdict and the latest commit
 	FirstIssue   int // the issue it closes whose label merge-first counts, or 0
 	// IssueSince is since when the label merge-first counts on an issue
 	// that a pull request closes, the latest if there are several; zero
@@ -133,8 +133,17 @@ func next(it Item, c *Config, f int) (job, why string) {
 		fix = "the reviewer requested changes"
 	case it.Requested:
 		fix = "a person requested changes"
-	case it.Review == "APPROVED" && it.Removals > 1 && !it.Queued && !it.AutoMerge:
-		fix = "removed from the merge queue twice since its approval and its latest commit"
+	// Removed from the merge queue since the approval and the latest
+	// commit, and neither back in it nor given auto-merge: a fix job, at
+	// the first removal. The queue tests the pull request together with
+	// what the base branch has gained, and the same commit fails that
+	// again, and fails the queue's runs behind it too. A fix job merges
+	// the base branch and repairs what breaks. If nothing breaks, the
+	// commit that it pushes sends the pull request back to the queue: a
+	// commit starts the count again. max_rounds bounds these rounds, and
+	// idle_rounds parks a pull request whose fixes push nothing.
+	case it.Review == "APPROVED" && it.Removals > 0 && !it.Queued && !it.AutoMerge:
+		fix = "removed from the merge queue since its approval and its latest commit"
 	}
 	switch {
 	case fix != "" && !it.Ours:
@@ -183,15 +192,6 @@ func next(it Item, c *Config, f int) (job, why string) {
 			commits = "commit"
 		}
 		return "fix", fmt.Sprintf("approved, and the others now wait for it to merge, but the base branch has %d %s that it lacks", it.Behind, commits)
-	// Removed from the merge queue once since the approval and the latest
-	// commit: put it back once before a fix job, since the cause may be
-	// outside the code, such as a failed download in CI. A second removal
-	// leads to a fix. A commit that the fix pushes starts the count again,
-	// even a bare merge of the base branch, onto which GitHub moves the
-	// approval; max_rounds bounds these rounds, and idle_rounds parks a pull
-	// request whose fixes push nothing.
-	case !it.AutoMerge && !it.Queued && it.Removals == 1:
-		return autoMerge, "removed from the merge queue once since its approval and its latest commit; it goes back in once before a fix"
 	case !it.AutoMerge && !it.Queued:
 		return autoMerge, "approved"
 	}

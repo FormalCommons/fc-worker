@@ -25,14 +25,18 @@ Find out what is wrong:
   branch the pull request targets) and resolve it.
 - Removed from the merge queue: the queue tested it together with newer
   commits on the base branch, or with pull requests ahead of it, and
-  something failed. `gh pr checks` does not show that run: find it with
+  something failed; or it came to conflict with them, and then the queue
+  ran nothing. `gh pr checks` does not show the queue's run: find it with
   `gh run list --event merge_group -L 100` (its branch names the pull
   request, `gh-readonly-queue/<base>/pr-{{.Number}}-…`), then
   `gh run view <run-id> --log-failed`. Merge the base branch and fix what
-  breaks. If nothing breaks, and the run failed for a cause outside the
-  code, such as a failed download, push the merge of the base branch,
-  which sends the pull request back to the queue, and say in your comment
-  what failed; if the merge brought in nothing new, push nothing.
+  breaks. If nothing breaks, and there was no run or it failed for a
+  cause outside the code, such as a failed download, push the merge of
+  the base branch, which sends the pull request back to the queue, and
+  say in your comment what failed; if the merge brought in nothing new,
+  push an empty commit in its place
+  (`git commit --allow-empty -m "…"`): without a new commit the pull
+  request does not go back to the queue.
 - A review says it breaks when merged with the base branch: merge the
   base branch and fix what breaks.
 
