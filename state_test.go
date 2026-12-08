@@ -58,7 +58,7 @@ func TestNext(t *testing.T) {
 		// Early: the label counts, the reviewer has approved no commit yet,
 		// and the label is less than three days old.
 		{"label counts, conflict, not reviewed", ours(Item{Conflict: true, FirstSince: since, Early: true}), "review"},
-		{"label counts, conflict, checks running", ours(Item{Conflict: true, FirstSince: since, Early: true, Checks: "PENDING"}), "review"},
+		{"label counts, conflict, checks running", ours(Item{Conflict: true, FirstSince: since, Early: true, Checks: "PENDING"}), ""},
 		{"label counts, conflict, no checks", Item{PR: true, Ours: true, Conflict: true, FirstSince: since, Early: true}, "fix"},
 		{"label counts, conflict, checks expected", ours(Item{Conflict: true, FirstSince: since, Early: true, Checks: "EXPECTED"}), "fix"},
 		{"label counts, conflict, checks failed", ours(Item{Conflict: true, FirstSince: since, Early: true, Checks: "FAILURE"}), "fix"},
@@ -66,7 +66,9 @@ func TestNext(t *testing.T) {
 		{"label counts, conflict, changes requested, checks running", ours(Item{Conflict: true, FirstSince: since, Early: true, Review: "CHANGES_REQUESTED", Checks: "PENDING"}), "fix"},
 		{"label counts, conflict, a person requested changes", ours(Item{Conflict: true, FirstSince: since, Early: true, Requested: true}), "fix"},
 		{"label counts, conflict, a person requested changes, checks running", ours(Item{Conflict: true, FirstSince: since, Early: true, Requested: true, Checks: "PENDING"}), "fix"},
-		{"label counts, no conflict, checks running", ours(Item{FirstSince: since, Early: true, Checks: "PENDING"}), "review"},
+		{"label counts, no conflict, checks running", ours(Item{FirstSince: since, Early: true, Checks: "PENDING"}), ""},
+		{"label three days old, never approved, checks running", ours(Item{FirstSince: since, Checks: "PENDING"}), ""},
+		{"label counts, approved on an earlier commit, checks running", ours(Item{FirstSince: since, ApprovedSince: since, Checks: "PENDING"}), "review"},
 		{"label three days old, conflict, not reviewed", ours(Item{Conflict: true, FirstSince: since}), "fix"},
 		{"label three days old, conflict, checks running", ours(Item{Conflict: true, FirstSince: since, Checks: "PENDING"}), "fix"},
 		{"label counts, conflict, approved on an earlier commit", ours(Item{Conflict: true, FirstSince: since, ApprovedSince: since}), "fix"},
@@ -86,8 +88,13 @@ func TestNext(t *testing.T) {
 		{"removed once, checks running", ours(Item{Review: "APPROVED", Removals: 1, Checks: "PENDING"}), "fix"},
 		{"removed once, approval dismissed", ours(Item{Removals: 1}), "review"},
 		{"person's PR, removed once", Item{PR: true, Checks: "SUCCESS", Review: "APPROVED", Removals: 1}, ""},
-		// A review does not wait for running checks; what comes after an
-		// approval does, and so does everything while they have not started.
+		// A review of the agent App's pull request does not wait for
+		// running checks; what comes after an approval does, and so does
+		// everything while they have not started. Failed checks lead to a
+		// fix whatever the review said.
+		{"approved, checks failed", ours(Item{Review: "APPROVED", Checks: "FAILURE"}), "fix"},
+		{"changes requested, checks failed", ours(Item{Review: "CHANGES_REQUESTED", Checks: "FAILURE"}), "fix"},
+		{"approved, checks running, approval does not count", ours(Item{Review: "APPROVED", Checks: "PENDING", Decision: "REVIEW_REQUIRED"}), ""},
 		{"checks running", ours(Item{Checks: "PENDING"}), "review"},
 		{"no checks yet", Item{PR: true, Ours: true}, ""},
 		{"checks expected", ours(Item{Checks: "EXPECTED"}), ""},
@@ -111,8 +118,8 @@ func TestNext(t *testing.T) {
 		{"person's PR, not reviewed", Item{PR: true, Checks: "SUCCESS"}, "review"},
 		{"person's PR, conflict", Item{PR: true, Conflict: true}, ""},
 		{"person's PR, label counts, conflict, not reviewed", Item{PR: true, Checks: "SUCCESS", Conflict: true, FirstSince: since, Early: true}, "review"},
-		{"person's PR, label counts, conflict, checks running", Item{PR: true, Checks: "PENDING", Conflict: true, FirstSince: since, Early: true}, "review"},
-		{"person's PR, checks running", Item{PR: true, Checks: "PENDING"}, "review"},
+		{"person's PR, label counts, conflict, checks running", Item{PR: true, Checks: "PENDING", Conflict: true, FirstSince: since, Early: true}, ""},
+		{"person's PR, checks running", Item{PR: true, Checks: "PENDING"}, ""},
 		{"person's PR, approved, checks running", Item{PR: true, Checks: "PENDING", Review: "APPROVED"}, ""},
 		{"person's PR, label counts, conflict, changes requested", Item{PR: true, Checks: "SUCCESS", Conflict: true, FirstSince: since, Early: true, Review: "CHANGES_REQUESTED"}, ""},
 		{"person's PR, changes requested", Item{PR: true, Checks: "SUCCESS", Review: "CHANGES_REQUESTED"}, ""},
@@ -131,10 +138,14 @@ func TestNext(t *testing.T) {
 	}{
 		{ours(Item{Conflict: true, FirstSince: since, Early: true}), "review",
 			"latest commit not reviewed; its conflict with the base branch waits, " + nothing},
-		{ours(Item{Conflict: true, FirstSince: since, Early: true, Checks: "PENDING"}), "review",
-			"latest commit not reviewed; its conflict with the base branch waits, " + nothing},
+		{ours(Item{Conflict: true, FirstSince: since, Early: true, Checks: "PENDING"}), "",
+			"waiting for checks; it conflicts with the base branch, but its review comes first, " + nothing},
 		{ours(Item{FirstSince: since, Early: true}), "review", "latest commit not reviewed"},
-		{ours(Item{FirstSince: since, Early: true, Checks: "PENDING"}), "review", "latest commit not reviewed"},
+		{ours(Item{FirstSince: since, Early: true, Checks: "PENDING"}), "", "waiting for checks"},
+		{ours(Item{Checks: "PENDING"}), "review", "latest commit not reviewed"},
+		{Item{PR: true, Checks: "PENDING"}, "", "waiting for checks"},
+		{ours(Item{Review: "APPROVED", Checks: "FAILURE"}), "fix", "checks failed"},
+		{ours(Item{Review: "CHANGES_REQUESTED", Checks: "FAILURE"}), "fix", "checks failed, and the reviewer requested changes"},
 		{ours(Item{Review: "APPROVED", Checks: "PENDING"}), "", "approved; waiting for checks"},
 		{Item{PR: true, Ours: true}, "", "waiting for checks to start"},
 		{ours(Item{Checks: "EXPECTED"}), "", "waiting for checks to start"},
@@ -153,6 +164,10 @@ func TestNextMergeFirst(t *testing.T) {
 	c := &Config{Agent: "fc-agent[bot]", Reviewer: "fc-reviewer[bot]"}
 	pr := func(number int, it Item) Item {
 		it.PR, it.Ours, it.Number, it.Checks = true, true, number, "SUCCESS"
+		return it
+	}
+	running := func(it Item) Item {
+		it.Checks = "PENDING"
 		return it
 	}
 	const waits = "approved; waiting until #7, which merges first, has merged"
@@ -190,6 +205,16 @@ func TestNextMergeFirst(t *testing.T) {
 		{"another is not reviewed", pr(8, Item{}), "review", ""},
 		{"another has a conflict", pr(8, Item{Conflict: true}), "fix", ""},
 		{"an issue", Item{Number: 9}, "work", ""},
+		// While its checks run, an approved pull request gets nothing, be it
+		// the one that merges first or another: no auto-merge, no fix for
+		// what it lacks, no parking.
+		{"it is approved, checks running", running(pr(7, Item{Review: "APPROVED"})), "", "approved; waiting for checks"},
+		{"it is behind, checks running", running(pr(7, Item{Review: "APPROVED", Behind: 83})), "", "approved; waiting for checks"},
+		{"another is approved, checks running", running(pr(8, Item{Review: "APPROVED"})), "", "approved; waiting for checks"},
+		{"another is not reviewed, checks running", running(pr(8, Item{})), "review", "latest commit not reviewed"},
+		// It merges first, so the reviewer has approved an earlier commit
+		// of it: a new commit gets its review while its checks run.
+		{"its new commit, checks running", running(pr(7, Item{FirstSince: time.Now().Add(-time.Hour), ApprovedSince: time.Now().Add(-30 * time.Minute)})), "review", "latest commit not reviewed"},
 	} {
 		if got, why := next(tc.it, c, 7); got != tc.want || tc.why != "" && why != tc.why {
 			t.Errorf("%s: got %q (%s), want %q (%s)", tc.name, got, why, tc.want, tc.why)
@@ -677,6 +702,14 @@ func TestSurveyBehind(t *testing.T) {
 			fmt.Sprintf(pr, 7, label, before, approved, "MERGEABLE", false, "User"), 83, nil, "", at(20, 0)},
 		{"approved, without the label",
 			fmt.Sprintf(pr, 7, "", before, approved, "MERGEABLE", false, "Bot"), 83, nil, autoMerge, at(20, 0)},
+		// While its checks run it would not get auto-merge, so GitHub is
+		// not asked; and before its first approval it waits for them.
+		{"approved on a commit made before the approval, behind, checks running",
+			strings.Replace(fmt.Sprintf(pr, 7, label, before, approved, "MERGEABLE", false, "Bot"), `"SUCCESS"`, `"PENDING"`, 1), 83, nil, "", at(20, 0)},
+		{"not approved yet, checks running",
+			strings.Replace(fmt.Sprintf(pr, 7, label, before, "", "MERGEABLE", false, "Bot"), `"SUCCESS"`, `"PENDING"`, 1), 83, nil, "", time.Time{}},
+		{"approved on an older commit, the latest not reviewed, checks running",
+			strings.Replace(fmt.Sprintf(pr, 7, label, before, dismissed, "MERGEABLE", false, "Bot"), `"SUCCESS"`, `"PENDING"`, 1), 83, nil, "review", at(19, 30)},
 		{"another is approved too: only the one that merges first is asked about",
 			fmt.Sprintf(pr, 7, label, before, approved, "MERGEABLE", false, "Bot") + "," +
 				fmt.Sprintf(pr, 8, label, before, fmt.Sprintf(review, "fc-reviewer", "APPROVED", "2026-11-24T20:00:00Z", "h8"), "MERGEABLE", false, "Bot"), 83, both, "fix", at(20, 0)},

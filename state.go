@@ -116,12 +116,12 @@ func next(it Item, c *Config, f int) (job, why string) {
 	// another. A fix for each would start its checks and its review again
 	// and again, and the approval would never come. So a conflict alone
 	// stops neither its checks nor its review: while the checks of its
-	// latest commit run, and when they have passed, the reviewer judges
-	// the work as if it had no conflict. The conflict is fixed after a
-	// request for changes, after failed checks, or once the approval holds
-	// the others back. It is fixed at once if the checks never started,
-	// which is what a conflict does to a new commit: then there is nothing
-	// to wait for.
+	// latest commit run, it waits for them as if it had no conflict, and
+	// when they have passed, the reviewer judges the work. The conflict is
+	// fixed after a request for changes, after failed checks, or once the
+	// approval holds the others back. It is fixed at once if the checks
+	// never started, which is what a conflict does to a new commit: then
+	// there is nothing to wait for.
 	waits := it.Early && it.Conflict && it.Review == "" && (it.Checks == "SUCCESS" || it.Checks == "PENDING")
 	fix := ""
 	switch {
@@ -129,6 +129,12 @@ func next(it Item, c *Config, f int) (job, why string) {
 		fix = "conflicts with the base branch"
 	case it.Checks == "FAILURE" || it.Checks == "ERROR":
 		fix = "checks failed"
+		// A review does not wait for running checks (see below), so a
+		// commit can have both a request for changes and failed checks.
+		// The fix job is told both.
+		if it.Review == "CHANGES_REQUESTED" {
+			fix = "checks failed, and the reviewer requested changes"
+		}
 	case it.Review == "CHANGES_REQUESTED":
 		fix = "the reviewer requested changes"
 	case it.Requested:
@@ -159,11 +165,24 @@ func next(it Item, c *Config, f int) (job, why string) {
 	// as in a project without CI, and then nothing can merge.
 	case it.Checks != "SUCCESS" && it.Checks != "PENDING":
 		return "", "waiting for checks to start"
-	// A review does not wait for running checks. The reviewer judges the
-	// commit by itself, and the checks take minutes that the review would
-	// add to. The checks still decide what comes after it: if they fail,
-	// the pull request gets a fix, whatever the review said, and an
-	// approved pull request goes on only once they have passed.
+	// A review of one of the agent App's pull requests does not wait for
+	// running checks. The reviewer judges the commit by itself, and the
+	// checks take minutes that the review would add to. The checks still
+	// decide what comes after it: if they fail, the pull request gets a
+	// fix, whatever the review said, and an approved pull request goes on
+	// only once they have passed. Two kinds of pull request keep the wait:
+	//   - a person's, whose author may push again at any moment: a review
+	//     that began on the commit before would be wasted, and its
+	//     verdict would land on a commit that the reviewer did not read;
+	//   - one whose label merge-first counts and that the reviewer has
+	//     never approved. Its first approval begins to hold the others
+	//     back (see holdSince), and that must not begin on a commit whose
+	//     checks may still fail: the fix, the checks and the review after
+	//     it would all run while nothing else merges.
+	case it.Checks == "PENDING" && it.Review == "" && waits:
+		return "", "waiting for checks; it conflicts with the base branch, but its review comes first, since it holds nothing back until the reviewer has approved it"
+	case it.Checks == "PENDING" && it.Review == "" && (!it.Ours || !it.FirstSince.IsZero() && it.ApprovedSince.IsZero()):
+		return "", "waiting for checks"
 	case it.Review == "" && waits:
 		return "review", "latest commit not reviewed; its conflict with the base branch waits, since it holds nothing back until the reviewer has approved it"
 	case it.Review == "":
