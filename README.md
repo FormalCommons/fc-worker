@@ -40,11 +40,12 @@ pull request from GitHub. The first row that matches decides:
 | Issue with an open blocker or an open sub-issue | waiting | nothing, until those close |
 | Issue that an open pull request from the project will close, or that a pull request merged less than five minutes ago will close (GitHub closes it seconds after the merge) | in review | nothing; the pull request moves it |
 | Any other open issue | ready | a **work** job |
-| Pull request whose label `merge-first` has [counted](#merging-one-pull-request-first) for less than three days and that the reviewer has never approved, with a conflict, with checks that are running or have passed, and with neither an approval nor a request for changes from the reviewer, nor a request for changes from a person in the project, on its latest commit | waiting, then needs review | nothing while the checks run, then a **review** job: until its approval it holds nothing back, so a fix for each new conflict would only start its checks and its review again |
+| Pull request whose label `merge-first` has [counted](#merging-one-pull-request-first) for less than three days and that the reviewer has never approved, with a conflict, with checks that are running or have passed, and with neither an approval nor a request for changes from the reviewer, nor a request for changes from a person in the project, on its latest commit | needs review | a **review** job, with the conflict: until its approval it holds nothing back, so a fix for each new conflict would only start its checks and its review again |
 | Pull request with a conflict, failing checks, changes requested on its latest commit by the reviewer or a person in the project, or removed from the merge queue since its approval and its latest commit, and since then neither back in it nor given auto-merge | needs fix | a **fix** job if the agent App opened it; otherwise its author fixes it |
 | Pull request whose mergeability GitHub is still working out, as it does after every merge | waiting | nothing, until GitHub knows |
-| Pull request whose checks are running or have not started | waiting | nothing, until they finish; without CI, forever |
-| Pull request with neither an approval nor a request for changes from the reviewer on its latest commit | needs review | a **review** job |
+| Pull request whose checks have not started | waiting | nothing, until they start; without CI, forever |
+| Pull request with neither an approval nor a request for changes from the reviewer on its latest commit, whose checks run or have passed | needs review | a **review** job. It does not wait for running checks: the reviewer judges the commit by itself, and if the checks then fail, the pull request gets a fix whatever the review said |
+| Pull request approved by the reviewer on its latest commit whose checks still run | waiting | nothing, until they finish |
 | Pull request of the agent App that the reviewer approved on its latest commit, that GitHub would take, and that neither has auto-merge on nor is in the merge queue, while another pull request [merges first](#merging-one-pull-request-first) | held back | nothing, until that one has merged or has held the others back for `merge_first_limit` |
 | The pull request that merges first, if the agent App opened it, with such an approval, when its latest commit was made before it began to hold the others back and the base branch has commits that it lacks | needs fix | a **fix** job, which merges the base branch, so that it catches up once before the merge queue takes it. If GitHub does not say whether it lacks any, nothing, until a survey gets the answer |
 | Pull request approved by the reviewer on its latest commit | approved | auto-merge, so the merge queue takes it, if the agent App opened it; otherwise its author decides. If GitHub does not count the approval, or a person's request for changes stands, the worker parks it. A removal from the merge queue since the approval and the latest commit leads to a fix, not to auto-merge again: see the row for a fix |
@@ -218,8 +219,8 @@ waited all that time, nothing would merge for hours. Until then:
 
 - its own jobs come before those of the others;
 - a conflict alone does not send it to a fix. While the checks of its
-  latest commit run, it waits for them, and when they have passed and
-  the commit has no review, it gets its review, with the conflict: the
+  latest commit run, and when they have passed, a commit that has no
+  review gets its review, with the conflict: the
   default branch still moves, and a fix for each new conflict would start
   its checks and its review again, as above. Failed checks and a request
   for changes lead to a fix as for any pull request, and so does a
