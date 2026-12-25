@@ -115,7 +115,10 @@ Each worker runs one job at a time:
    which count the rounds; only the agent App's comments count.
 6. **Release** the claim.
 
-When there is nothing to do, it waits and surveys again. It also does
+When there is nothing to do, it waits and surveys again. With `free_disk`
+set, it also waits, and asks GitHub nothing, while the file system that the
+jobs fill has less than that free: the jobs that are running go on, and no
+new one starts until there is room. It also does
 nothing but wait while fewer than `rate_reserve` points or requests are
 left in the agent App's GraphQL or REST rate limit, which it asks GitHub
 for before each survey. The workers and agent jobs of an installation
@@ -598,6 +601,7 @@ unset or empty, the worker refuses to start.
 | `merge_first_limit` | How long a pull request whose label `merge-first` counts holds the others back from the merge queue, from the reviewer's first approval of it, or from when the label began to count if that was later: when it was added or, for a pull request that closes a labelled issue, when it was ready for review or when the issue got the label, whichever was later. Default `4h`. |
 | `desk` | Optional: a desk that follows the repository, as `url` and `token`, this worker's client token for it. The worker then surveys from the desk, and from GitHub only when the desk does not answer or its answer is old (see "Surveying from a desk"). Without it, the worker reads everything from GitHub. |
 | `logs` | A directory for the jobs' standard output, a file per job. The worker creates it. Without it, the output goes to the worker's own. |
+| `free_disk` | Optional: `path`, a directory on the file system that the jobs fill, such as the one that holds their containers, and `gb`, how many gigabytes (of 10^9 bytes) must be free there, as `df` counts "Avail", for the worker to start a job. While there is less, the worker starts none and waits; running jobs go on. Each worker of a machine looks for itself just before it would start a job, and a job goes on filling the disk after it has started, so ask for more than the jobs that are running or start together can still fill. |
 
 A prompt is a Go [text/template](https://pkg.go.dev/text/template). It can
 use `{{.Repo}}` (`owner/name`), `{{.Owner}}`, `{{.Name}}`, `{{.Kind}}`

@@ -767,3 +767,52 @@ func TestRecordDesk(t *testing.T) {
 		}
 	}
 }
+
+// A worker whose machine is short of disk starts no job and asks GitHub
+// and the desk nothing; once there is room again, it works.
+func TestStepFreeDisk(t *testing.T) {
+	t.Cleanup(func(f func(string) (uint64, error)) func() { return func() { freeDisk = f } }(freeDisk))
+	free := uint64(39_999_999_999)
+	var asked []string
+	freeDisk = func(path string) (uint64, error) {
+		asked = append(asked, path)
+		return free, nil
+	}
+	f, w := newFakes(t, 12)
+	w.c.FreeDisk = &FreeDisk{Path: "/var/lib/jobs", GB: 40}
+	out := logged(t)
+	ctx := context.Background()
+	if found, err := w.step(ctx); found || err != nil {
+		t.Fatalf("found %v, error %v, want no job and no error", found, err)
+	}
+	if held, released := f.claimed(); len(f.calls) != 0 || f.surveys != 0 || len(held) != 0 || len(released) != 0 || f.jobs() != "" {
+		t.Errorf("asked the desk %q, surveyed GitHub %d times, claims held %v, released %v, jobs %q, want nothing", f.calls, f.surveys, held, released, f.jobs())
+	}
+	if want := "/var/lib/jobs has 39 GB free, less than free_disk's 40; waiting\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("logged %q, want a line %q", out, want)
+	}
+	free = 40_000_000_000
+	if found, err := w.step(ctx); !found || err != nil {
+		t.Fatalf("with room again: found %v, error %v", found, err)
+	}
+	if _, released := f.claimed(); !slices.Equal(released, []string{"issue-12"}) || f.jobs() != "work 12\n" {
+		t.Errorf("with room again: released %v, jobs %q", released, f.jobs())
+	}
+	if !slices.Equal(asked, []string{"/var/lib/jobs", "/var/lib/jobs"}) {
+		t.Errorf("looked at %q", asked)
+	}
+	// A path that cannot be read is an error, not room.
+	freeDisk = func(string) (uint64, error) { return 0, errors.New("no such directory") }
+	if found, err := w.step(ctx); found || err == nil || !strings.Contains(err.Error(), "free_disk: no such directory") {
+		t.Errorf("found %v, error %v, want free_disk's error", found, err)
+	}
+}
+
+func TestFreeDisk(t *testing.T) {
+	if free, err := freeDisk(t.TempDir()); err != nil || free == 0 {
+		t.Errorf("a temporary directory: %d bytes free, error %v", free, err)
+	}
+	if _, err := freeDisk(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Error("a missing directory: no error")
+	}
+}

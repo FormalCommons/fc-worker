@@ -108,6 +108,17 @@ func candidates(items []Item, c *Config) []candidate {
 // step does the first job that no other worker has claimed. It reports
 // whether there was one, and the job's error, if any.
 func (w *worker) step(ctx context.Context) (bool, error) {
+	// Leave the rest of the disk to the jobs that are running.
+	if d := w.c.FreeDisk; d != nil {
+		free, err := freeDisk(d.Path)
+		if err != nil {
+			return false, fmt.Errorf("free_disk: %w", err)
+		}
+		if free < uint64(d.GB)*1e9 {
+			log.Printf("%s has %d GB free, less than free_disk's %d; waiting", d.Path, free/1e9, d.GB)
+			return false, nil
+		}
+	}
 	// Leave the rest of the rate limits to the jobs that are running.
 	graphql, rest, err := w.gh.rateLimits(ctx)
 	if err != nil {
