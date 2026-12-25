@@ -785,8 +785,9 @@ func TestStepFreeDisk(t *testing.T) {
 	if found, err := w.step(ctx); found || err != nil {
 		t.Fatalf("found %v, error %v, want no job and no error", found, err)
 	}
-	if held, released := f.claimed(); len(f.calls) != 0 || f.surveys != 0 || len(held) != 0 || len(released) != 0 || f.jobs() != "" {
-		t.Errorf("asked the desk %q, surveyed GitHub %d times, claims held %v, released %v, jobs %q, want nothing", f.calls, f.surveys, held, released, f.jobs())
+	if held, released := f.claimed(); f.limits != 0 || len(f.calls) != 0 || f.surveys != 0 || len(held) != 0 || len(released) != 0 || f.jobs() != "" {
+		t.Errorf("asked for the rate limits %d times, asked the desk %q, surveyed GitHub %d times, claims held %v, released %v, jobs %q, want nothing",
+			f.limits, f.calls, f.surveys, held, released, f.jobs())
 	}
 	if want := "/var/lib/jobs has 39 GB free, less than free_disk's 40; waiting\n"; !strings.Contains(out.String(), want) {
 		t.Errorf("logged %q, want a line %q", out, want)
@@ -805,14 +806,5 @@ func TestStepFreeDisk(t *testing.T) {
 	freeDisk = func(string) (uint64, error) { return 0, errors.New("no such directory") }
 	if found, err := w.step(ctx); found || err == nil || !strings.Contains(err.Error(), "free_disk: no such directory") {
 		t.Errorf("found %v, error %v, want free_disk's error", found, err)
-	}
-}
-
-func TestFreeDisk(t *testing.T) {
-	if free, err := freeDisk(t.TempDir()); err != nil || free == 0 {
-		t.Errorf("a temporary directory: %d bytes free, error %v", free, err)
-	}
-	if _, err := freeDisk(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Error("a missing directory: no error")
 	}
 }

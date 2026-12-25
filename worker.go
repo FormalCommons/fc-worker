@@ -114,8 +114,8 @@ func (w *worker) step(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, fmt.Errorf("free_disk: %w", err)
 		}
-		if free < uint64(d.GB)*1e9 {
-			log.Printf("%s has %d GB free, less than free_disk's %d; waiting", d.Path, free/1e9, d.GB)
+		if gb := free / 1e9; gb < uint64(d.GB) {
+			log.Printf("%s has %d GB free, less than free_disk's %d; waiting", d.Path, gb, d.GB)
 			return false, nil
 		}
 	}

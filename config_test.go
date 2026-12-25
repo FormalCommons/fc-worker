@@ -121,10 +121,10 @@ func TestConfigErrors(t *testing.T) {
 		{`"name": "w1"`, `"name": "w1", "desk": {"url": "http://desk:8080"}`, "desk: url and token"},
 		{`"name": "w1"`, `"name": "w1", "desk": {"token": "x"}`, "desk: url and token"},
 		{`"name": "w1"`, `"name": "w1", "desk": {"url": "http://desk:8080", "token": "${TEST_UNSET}"}`, "TEST_UNSET"},
-		{`"name": "w1"`, `"name": "w1", "free_disk": {"gb": 40}`, "free_disk"},
-		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "jobs", "gb": 40}`, "free_disk"},
-		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "/var/lib/jobs"}`, "free_disk"},
-		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "/var/lib/jobs", "gb": -1}`, "free_disk"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"gb": 40}`, "free_disk: an absolute path"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "jobs", "gb": 40}`, "free_disk: an absolute path"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "/var/lib/jobs"}`, "free_disk: an absolute path"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "/var/lib/jobs", "gb": -1}`, "free_disk: an absolute path"},
 		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "${TEST_UNSET}", "gb": 40}`, "TEST_UNSET"},
 	} {
 		_, err := loadConfig(writeConfig(t, strings.Replace(testConfig, tc.old, tc.new, 1)))

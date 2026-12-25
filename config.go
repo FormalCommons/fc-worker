@@ -79,14 +79,16 @@ type Config struct {
 }
 
 // FreeDisk is a directory and the space that its file system must have
-// free for the worker to start a job. While it has less, the worker starts
-// none and waits, as it does below rate_reserve; the jobs that are running
-// go on. Each worker of a machine looks for itself, just before it would
-// start a job, so ask for more than the jobs that start together and the
-// ones already running can still fill.
+// free for the worker to look for a job. While it has less, or the
+// directory cannot be read, the worker starts none and waits, as it does
+// below rate_reserve; the jobs that are running go on. Each worker of a
+// machine looks for itself, before each survey, and sees what the jobs
+// have filled so far, not what they will fill. So only the number of
+// workers times what a job fills holds when all start at once, as after a
+// restart; less slows the filling when jobs start one after another.
 type FreeDisk struct {
-	// Path is a directory on the file system that the jobs fill, such as
-	// the one that holds their containers.
+	// Path is an existing directory on the file system that the jobs fill,
+	// such as the one that holds their containers.
 	Path string `json:"path"`
 	// GB is how many gigabytes, of 10^9 bytes, must be free there for a
 	// user without privileges, as the "Avail" of df counts them.
