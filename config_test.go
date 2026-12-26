@@ -121,10 +121,28 @@ func TestConfigErrors(t *testing.T) {
 		{`"name": "w1"`, `"name": "w1", "desk": {"url": "http://desk:8080"}`, "desk: url and token"},
 		{`"name": "w1"`, `"name": "w1", "desk": {"token": "x"}`, "desk: url and token"},
 		{`"name": "w1"`, `"name": "w1", "desk": {"url": "http://desk:8080", "token": "${TEST_UNSET}"}`, "TEST_UNSET"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"gb": 40}`, "free_disk: an absolute path"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "jobs", "gb": 40}`, "free_disk: an absolute path"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "/var/lib/jobs"}`, "free_disk: an absolute path"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "/var/lib/jobs", "gb": -1}`, "free_disk: an absolute path"},
+		{`"name": "w1"`, `"name": "w1", "free_disk": {"path": "${TEST_UNSET}", "gb": 40}`, "TEST_UNSET"},
 	} {
 		_, err := loadConfig(writeConfig(t, strings.Replace(testConfig, tc.old, tc.new, 1)))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s -> %s: %v, want an error about %q", tc.old, tc.new, err, tc.want)
 		}
+	}
+}
+
+func TestConfigFreeDisk(t *testing.T) {
+	t.Setenv("TEST_BROKER_TOKEN", "secret")
+	c, err := loadConfig(writeConfig(t, testConfig))
+	if err != nil || c.FreeDisk != nil {
+		t.Fatalf("without free_disk: %+v, error %v", c.FreeDisk, err)
+	}
+	t.Setenv("TEST_JOBS", "/var/lib/jobs")
+	c, err = loadConfig(writeConfig(t, strings.Replace(testConfig, `"name": "w1"`, `"name": "w1", "free_disk": {"path": "${TEST_JOBS}", "gb": 40}`, 1)))
+	if err != nil || c.FreeDisk == nil || *c.FreeDisk != (FreeDisk{Path: "/var/lib/jobs", GB: 40}) {
+		t.Errorf("free_disk: %+v, error %v", c.FreeDisk, err)
 	}
 }

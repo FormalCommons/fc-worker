@@ -73,6 +73,26 @@ type Config struct {
 	// goes to a file of its own there, which the worker never deletes.
 	// Without it, jobs' output goes to the worker's own.
 	Logs string `json:"logs"`
+	// FreeDisk, if set, keeps the worker from starting a job while a file
+	// system is short of space.
+	FreeDisk *FreeDisk `json:"free_disk"`
+}
+
+// FreeDisk is a directory and the space that its file system must have
+// free for the worker to look for a job. While it has less, or the
+// directory cannot be read, the worker starts none and waits, as it does
+// below rate_reserve; the jobs that are running go on. Each worker of a
+// machine looks for itself, before each survey, and sees what the jobs
+// have filled so far, not what they will fill. So only the number of
+// workers times what a job fills holds when all start at once, as after a
+// restart; less slows the filling when jobs start one after another.
+type FreeDisk struct {
+	// Path is an existing directory on the file system that the jobs fill,
+	// such as the one that holds their containers.
+	Path string `json:"path"`
+	// GB is how many gigabytes, of 10^9 bytes, must be free there for a
+	// user without privileges, as the "Avail" of df counts them.
+	GB int `json:"gb"`
 }
 
 // Broker is a hive-broker and a client token for it.
@@ -188,6 +208,9 @@ func (c *Config) expandEnv() error {
 		expand(&c.Desk.URL)
 		expand(&c.Desk.Token)
 	}
+	if c.FreeDisk != nil {
+		expand(&c.FreeDisk.Path)
+	}
 	if c.Prompts != nil {
 		expand(&c.Prompts.Repo)
 		expand(&c.Prompts.Ref)
@@ -227,6 +250,11 @@ func (c *Config) validate() error {
 			return errors.New("desk: url and token are required")
 		}
 		d.URL = strings.TrimSuffix(d.URL, "/")
+	}
+	if d := c.FreeDisk; d != nil {
+		if !filepath.IsAbs(d.Path) || d.GB <= 0 {
+			return errors.New("free_disk: an absolute path and a positive gb are required")
+		}
 	}
 	for _, m := range c.Maintainers {
 		if !login.MatchString(m) {
